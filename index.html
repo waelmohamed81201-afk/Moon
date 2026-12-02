@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Moon">
+<meta name="theme-color" content="#111315">
+<title>Moon Finder Live</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#111315;--panel:#1a1d20;--ink:#ece8dc;--mute:#9a9a92;--acc:#5fd1c1;--ok:#8be08b;--line:#2c3035}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);min-height:100vh;display:flex;flex-direction:column;align-items:center;text-align:center;-webkit-user-select:none;user-select:none}
+h1{font-size:28px;margin:18px 0 2px}
+.sub{color:var(--mute);margin:0 0 10px;font-size:14px}
+.dial{width:min(88vw,420px);aspect-ratio:1;position:relative}
+.dial svg{width:100%;height:100%}
+#rose{transition:transform .15s linear}
+.say{font-size:26px;font-weight:700;margin:8px 0 2px;min-height:39px}
+.say.ok{color:var(--ok)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(92vw,440px);margin:12px 0}
+.card{background:var(--panel);border-radius:14px;padding:10px 12px;text-align:left}
+.card span{color:var(--mute);font-size:13px}.card b{display:block;font-size:20px;font-weight:500;white-space:nowrap}
+button{font:inherit;font-size:18px;font-weight:500;border:0;border-radius:14px;min-height:52px;padding:0 28px;background:var(--acc);color:#0d1614;margin:10px 0}
+.note{color:var(--mute);font-size:13px;max-width:440px}
+#start[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1>Moon Finder</h1>
+<p class="sub" id="where">Tap Start to use your location &amp; compass</p>
+<button id="start">Start</button>
+<div class="dial"><svg viewBox="-160 -160 320 320">
+  <g id="rose"></g>
+  <path d="M0,-150 L-9,-134 L9,-134Z" fill="#5fd1c1"/>
+  <circle r="5" fill="#ece8dc"/>
+</svg></div>
+<div class="say" id="say">–</div>
+<div class="note" id="tilt"></div>
+<div class="grid">
+  <div class="card"><span>Moon direction</span><b id="az">–</b></div>
+  <div class="card"><span>Height</span><b id="alt">–</b></div>
+  <div class="card"><span>Rises today</span><b id="rise">–</b></div>
+  <div class="card"><span>Sets today</span><b id="set">–</b></div>
+  <div class="card"><span>Phase</span><b id="ph">–</b></div>
+  <div class="card"><span>You're facing</span><b id="hd">–</b></div>
+</div>
+<p class="note">Hold the phone flat, top edge pointing ahead. The teal arrow at the top is where you're facing; turn until the moon sits under it. Keep away from metal and magnets. Tip: Share → Add to Home Screen.</p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const D=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const dir=b=>D[Math.round(b/22.5)%16];
+const brg=az=>((az*180/Math.PI)+180+360)%360;
+const tm=d=>d?d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}):"—";
+const phase=p=>p<.03||p>.97?"New":p<.22?"Waxing cresc.":p<.28?"First qtr":p<.47?"Waxing gibb.":p<.53?"Full":p<.72?"Waning gibb.":p<.78?"Last qtr":"Waning cresc.";
+let lat=25.2048,lon=55.2708,heading=null,beta=null,moonB=0,moonA=0;
+function rose(){
+  const R=130;let s=`<circle r="${R+14}" fill="#1a1d20"/><circle r="${R}" fill="none" stroke="#2c3035" stroke-width="2"/>`;
+  for(let i=0;i<72;i++){const a=i*5*Math.PI/180,l=i%18===0?14:i%2===0?7:4;s+=`<line x1="${Math.sin(a)*R}" y1="${-Math.cos(a)*R}" x2="${Math.sin(a)*(R-l)}" y2="${-Math.cos(a)*(R-l)}" stroke="${i%18===0?"#ece8dc":"#4a4f55"}" stroke-width="${i%18===0?2:1}"/>`}
+  [["N",0],["E",90],["S",180],["W",270]].forEach(([t,a])=>{const r=a*Math.PI/180;s+=`<text x="${Math.sin(r)*(R-30)}" y="${-Math.cos(r)*(R-30)+6}" text-anchor="middle" font-size="18" font-weight="700" fill="${t==="N"?"#e06c5f":"#ece8dc"}" transform="rotate(${a} ${Math.sin(r)*(R-30)} ${-Math.cos(r)*(R-30)})">${t}</text>`});
+  const up=moonA>0,r=up?R*(90-moonA)/90:R-4,a=moonB*Math.PI/180,x=Math.sin(a)*r,y=-Math.cos(a)*r;
+  s+=`<line x1="0" y1="0" x2="${Math.sin(a)*R}" y2="${-Math.cos(a)*R}" stroke="#f1ecd9" stroke-width="2" stroke-dasharray="${up?0:"4 4"}" opacity=".6"/>`;
+  s+=`<circle cx="${x}" cy="${y}" r="17" fill="#f1ecd9" opacity=".2"/><circle cx="${x}" cy="${y}" r="11" fill="${up?"#f1ecd9":"#6b6a63"}"/>`;
+  $("rose").innerHTML=s;
+}
+function calc(){
+  const now=new Date(),p=SunCalc.getMoonPosition(now,lat,lon),d=new Date();d.setHours(0,0,0,0);
+  const t=SunCalc.getMoonTimes(d,lat,lon),il=SunCalc.getMoonIllumination(now);
+  moonB=brg(p.azimuth);moonA=p.altitude*180/Math.PI;
+  $("az").textContent=`${dir(moonB)} ${Math.round(moonB)}°`;
+  $("alt").textContent=`${moonA<0?"−":""}${Math.abs(moonA).toFixed(0)}°${moonA<0?" (below)":""}`;
+  $("rise").textContent=t.rise?tm(t.rise):"None";$("set").textContent=t.set?tm(t.set):"None";
+  $("ph").textContent=`${phase(il.phase)} ${Math.round(il.fraction*100)}%`;
+  rose();ui();
+}
+function ui(){
+  if(heading==null){$("say").textContent=moonA>0?`Face ${dir(moonB)} (${Math.round(moonB)}°)`:"Moon is below the horizon";return}
+  $("rose").style.transform=`rotate(${-heading}deg)`;
+  $("hd").textContent=`${dir(heading)} ${Math.round(heading)}°`;
+  let diff=((moonB-heading+540)%360)-180;const s=$("say");
+  if(moonA<=0){s.className="say";s.textContent=`Below horizon · it'll be ${diff>0?"right":"left"} ${Math.abs(Math.round(diff))}°`}
+  else if(Math.abs(diff)<8){s.className="say ok";s.textContent="✓ Moon is ahead of you"}
+  else{s.className="say";s.textContent=`Turn ${diff>0?"right":"left"} ${Math.abs(Math.round(diff))}°`}
+  $("tilt").textContent=moonA>0?`Look ${moonA<15?"just above the horizon":moonA<45?"about halfway up":moonA<75?"high up":"almost straight up"} — ${moonA.toFixed(0)}° (a fist at arm's length ≈ 10°)`:"";
+}
+function onOri(e){
+  let h=null;
+  if(typeof e.webkitCompassHeading==="number")h=e.webkitCompassHeading;
+  else if(e.absolute&&e.alpha!=null)h=(360-e.alpha)%360;
+  if(h==null)return;
+  const o=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+  heading=(h+o+360)%360;ui();
+}
+$("start").onclick=async()=>{
+  try{if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){const r=await DeviceOrientationEvent.requestPermission();if(r!=="granted"){$("say").textContent="Compass permission denied"}}}catch(e){$("say").textContent="Compass needs an https link"}
+  window.addEventListener("deviceorientationabsolute",onOri,true);
+  window.addEventListener("deviceorientation",onOri,true);
+  $("start").hidden=true;$("where").textContent="Getting location… (using Dubai until then)";
+  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;$("where").textContent=`Your location · ${lat.toFixed(3)}, ${lon.toFixed(3)}`;calc()},()=>{$("where").textContent="Location denied · using Dubai"},{enableHighAccuracy:true,timeout:15000});
+};
+if(window.SunCalc){calc();setInterval(calc,30000)}else $("say").textContent="Couldn't load — check connection";
+}
+</script>
+</body>
+</html>
